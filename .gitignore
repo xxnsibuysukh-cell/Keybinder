@@ -1,6 +1,0 @@
-build/
-build-*/
-.vs/
-.vscode/
-.idea/
-*.geode
