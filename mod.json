@@ -6,14 +6,14 @@
 	},
 	"id": "yourname.keybinder",
 	"name": "KeyBinder",
-	"version": "v0.1.0",
+	"version": "v0.1.1",
 	"developer": "yourname",
-	"description": "Pick an action, press a key, done. Custom keyboard controls for Player 1 and Player 2 on Windows and Android (USB OTG and Bluetooth keyboards).",
+	"description": "Customize Keyboard Controls for Player 1 and Player 2 on Windows and Android.",
 	"settings": {
 		"open-keybinder": {
 			"type": "button",
 			"name": "KeyBinder",
-			"description": "Open the screen where you pick an action and press a key to bind it.",
+			"description": "Open the KeyBinder binding interface.",
 			"buttons": {
 				"open": "Open KeyBinder"
 			}

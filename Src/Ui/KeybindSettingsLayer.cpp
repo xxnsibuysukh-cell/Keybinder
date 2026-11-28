@@ -1,6 +1,8 @@
 #include "KeybindSettingsLayer.hpp"
 
 #include <Geode/ui/Notification.hpp>
+#include <Geode/ui/TextInput.hpp>
+#include <cocos2d.h>
 
 using namespace geode::prelude;
 
@@ -23,91 +25,100 @@ KeybindSettingsLayer* KeybindSettingsLayer::create() {
 }
 
 bool KeybindSettingsLayer::init() {
-    if (!Popup::init(430.f, 300.f)) return false;
-    this->setTitle("KeyBinder");
+    if (!Popup::init(420.f, 300.f)) return false;
+    this->setTitle("CUSTOMIZE KEYBINDS");
 
     KeybindManager::get().ensureLoaded();
 
-    // Two columns: PLAYER 1 on the left, PLAYER 2 on the right.
-    for (int player = 1; player <= 2; ++player) {
-        float cx = player == 1 ? -105.f : 105.f;
-        auto header = Label::create(player == 1 ? "PLAYER 1" : "PLAYER 2", "goldFont.fnt");
-        header->setScale(.6f);
-        m_mainLayer->addChildAtPosition(header, Anchor::Center, { cx, 98.f });
-    }
+    m_search = TextInput::create(330.f, "SEARCH BINDINGS...");
+    m_search->setScale(.75f);
+    m_mainLayer->addChildAtPosition(m_search, Anchor::Top, { 0.f, -38.f });
 
-    auto const& actions = allActions();
-    for (size_t i = 0; i < actions.size(); ++i) {
-        auto const& a = actions[i];
-        float cx = a.player == 1 ? -105.f : 105.f;
-        float cy = 62.f - static_cast<float>(i % 3) * 35.f;
+    m_status = Label::create("Tap an action key to change it", "bigFont.fnt");
+    m_status->setScale(.38f);
+    m_mainLayer->addChildAtPosition(m_status, Anchor::Top, { 0.f, -72.f });
 
-        auto name = Label::create(a.label, "bigFont.fnt");
-        name->setScale(.5f);
-        m_mainLayer->addChildAtPosition(name, Anchor::Center, { cx - 92.f, cy }, { 0.f, .5f });
+    auto reset = Button::createWithNode(makeSprite("RESET ALL", 100, "GJ_button_04.png", .52f),
+        [this](auto) { this->onReset(); });
+    m_mainLayer->addChildAtPosition(reset, Anchor::TopRight, { -48.f, -58.f });
 
-        auto text = KeybindManager::get().describe(a.id);
-        auto sprite = makeSprite(text.c_str(), 90, "GJ_button_04.png", .55f);
-        m_keySprites[i] = sprite;
-        int actionId = a.id;
-        auto button = Button::createWithNode(sprite, [this, actionId](auto) {
-            this->beginListening(actionId);
-        });
-        m_mainLayer->addChildAtPosition(button, Anchor::Center, { cx + 40.f, cy });
-    }
-
-    m_status = Label::create("Pick an action, then press a key on your keyboard.", "bigFont.fnt");
-    m_status->setScale(.4f);
-    m_mainLayer->addChildAtPosition(m_status, Anchor::Center, { 0.f, -42.f });
-    this->setStatus("Pick an action, then press a key on your keyboard.");
-
-    // Row 1: Cancel / Clear Binding / Reset to Default
-    auto cancel = Button::createWithNode(makeSprite("Cancel", 120, "GJ_button_04.png", .6f), [this](auto) { this->onCancel(); });
-    auto clear = Button::createWithNode(makeSprite("Clear Binding", 120, "GJ_button_01.png", .5f), [this](auto) { this->onClear(); });
-    auto reset = Button::createWithNode(makeSprite("Reset to Default", 120, "GJ_button_01.png", .45f), [this](auto) { this->onReset(); });
-    m_mainLayer->addChildAtPosition(cancel, Anchor::Center, { -130.f, -78.f });
-    m_mainLayer->addChildAtPosition(clear, Anchor::Center, { 0.f, -78.f });
-    m_mainLayer->addChildAtPosition(reset, Anchor::Center, { 130.f, -78.f });
-
-    // Row 2: Export / Import
-    auto exportBtn = Button::createWithNode(makeSprite("Export", 120, "GJ_button_01.png", .6f), [this](auto) { this->onExport(); });
-    auto importBtn = Button::createWithNode(makeSprite("Import", 120, "GJ_button_01.png", .6f), [this](auto) { this->onImport(); });
-    m_mainLayer->addChildAtPosition(exportBtn, Anchor::Center, { -65.f, -115.f });
-    m_mainLayer->addChildAtPosition(importBtn, Anchor::Center, { 65.f, -115.f });
-
+    this->rebuildRows();
     return true;
 }
 
-void KeybindSettingsLayer::setStatus(std::string const& text) {
-    m_status->setText(text);
-    m_status->setLimitLabelWidth(400.f, .4f, .1f);
+void KeybindSettingsLayer::rebuildRows() {
+    if (m_scroll) {
+        m_scroll->removeFromParent();
+        m_scroll = nullptr;
+    }
+
+    m_scroll = cocos2d::CCScrollView::create({ 360.f, 175.f });
+    m_scroll->setDirection(cocos2d::CCScrollViewDirection::Vertical);
+    m_scroll->setPosition({ -180.f, -118.f });
+    m_mainLayer->addChild(m_scroll);
+
+    m_rows = cocos2d::CCMenu::create();
+    m_rows->setContentSize({ 360.f, 175.f });
+    m_scroll->setContainer(m_rows);
+
+    auto actions = allActions();
+    float cy = 145.f;
+
+    for (size_t i = 0; i < actions.size(); ++i) {
+        auto const& action = actions[i];
+
+        auto row = cocos2d::CCLayerColor::create({ 82, 54, 138, 255 }, 340.f, 42.f);
+        row->setPosition({ 10.f, cy - 21.f });
+        m_rows->addChild(row);
+
+        auto name = Label::create(fmt::format("{} {}", action.player == 1 ? "JUMP P1" : "JUMP P2", action.label), "bigFont.fnt");
+        name->setScale(.48f);
+        name->setAnchorPoint({ 0.f, .5f });
+        name->setPosition({ 20.f, cy });
+        m_rows->addChild(name);
+
+        std::string keyText = KeybindManager::get().describe(action.id);
+        auto keySprite = makeSprite(keyText.c_str(), 82, "GJ_button_04.png", .5f);
+        auto keyButton = geode::Button::createWithNode(keySprite, [this, id = action.id](auto) {
+            this->beginListening(id);
+        });
+        keyButton->setPosition({ 310.f, cy });
+        m_rows->addChild(keyButton);
+
+        cy -= 48.f;
+    }
+
+    float contentHeight = 175.f;
+    if (actions.size() * 48.f > contentHeight) contentHeight = actions.size() * 48.f + 20.f;
+    m_rows->setContentSize({ 360.f, contentHeight });
+    m_scroll->setContentSize({ 360.f, 175.f });
+    m_scroll->setViewSize({ 360.f, 175.f });
 }
 
-void KeybindSettingsLayer::refreshButtons() {
-    auto const& actions = allActions();
-    for (size_t i = 0; i < actions.size(); ++i) {
-        std::string text = m_listeningAction == actions[i].id
-            ? std::string("...")
-            : KeybindManager::get().describe(actions[i].id);
-        m_keySprites[i]->setString(text.c_str());
-    }
+void KeybindSettingsLayer::onSearch(std::string const& text) {
+    // Kept as a hook for a future filtered-row implementation.
+    (void)text;
+}
+
+void KeybindSettingsLayer::setStatus(std::string const& text) {
+    if (!m_status) return;
+    m_status->setText(text);
+    m_status->setLimitLabelWidth(390.f, .38f, .1f);
 }
 
 void KeybindSettingsLayer::beginListening(int actionId) {
     m_listeningAction = actionId;
-    this->refreshButtons();
-    if (auto const* a = findAction(actionId)) {
-        this->setStatus(fmt::format("{}: Press any key...  (Esc / Back = cancel)", fullName(*a)));
+    if (auto const* action = findAction(actionId)) {
+        this->setStatus(fmt::format("{}: press any key (Back/Esc cancels)", fullName(*action)));
     }
-    m_listener.start([this](KeybindListener::Captured const& c) {
-        this->onKeyCaptured(c);
+    m_listener.start([this](KeybindListener::Captured const& captured) {
+        this->onKeyCaptured(captured);
     });
 }
 
 void KeybindSettingsLayer::stopListening() {
     m_listener.stop();
     m_listeningAction = 0;
-    this->refreshButtons();
 }
 
 void KeybindSettingsLayer::onKeyCaptured(KeybindListener::Captured const& captured) {
@@ -120,125 +131,60 @@ void KeybindSettingsLayer::onKeyCaptured(KeybindListener::Captured const& captur
         return;
     }
 
-    auto kb = KeybindManager::fromPressedKey(captured.key);
-    if (!KeybindManager::isBindable(kb)) {
-        // Stay in listening mode so the user can simply try another key.
+    auto keybind = KeybindManager::fromPressedKey(captured.key);
+    if (!KeybindManager::isBindable(keybind)) {
         if (captured.androidCode != 0 && (captured.key == KEY_None || captured.key == KEY_Unknown)) {
-            this->setStatus(fmt::format("That key isn't supported (Android code {}). Try another key.", captured.androidCode));
-        }
-        else {
-            this->setStatus("That key can't be used here. Try another key.");
+            this->setStatus(fmt::format("Key not supported (Android code {}). Try another key.", captured.androidCode));
+        } else {
+            this->setStatus("That key cannot be bound. Try another key.");
         }
         return;
     }
 
-    auto conflicts = KeybindManager::get().findConflicts(actionId, kb);
+    auto conflicts = KeybindManager::get().findConflicts(actionId, keybind);
     if (conflicts.empty()) {
-        this->assign(actionId, kb, false);
+        this->assign(actionId, keybind, false);
         return;
     }
 
-    // Duplicate key warning
     this->stopListening();
-    this->askAboutConflicts(actionId, kb, std::move(conflicts));
+    this->askAboutConflicts(actionId, keybind, std::move(conflicts));
 }
 
-void KeybindSettingsLayer::assign(int actionId, Keybind const& kb, bool takeFromConflicts) {
-    KeybindManager::get().setBinding(actionId, kb, takeFromConflicts);
+void KeybindSettingsLayer::assign(int actionId, geode::Keybind const& keybind, bool takeFromConflicts) {
+    KeybindManager::get().setBinding(actionId, keybind, takeFromConflicts);
     this->stopListening();
-    if (auto const* a = findAction(actionId)) {
-        this->setStatus(fmt::format("{} is now {}", fullName(*a), kb.toString()));
+    this->rebuildRows();
+    if (auto const* action = findAction(actionId)) {
+        this->setStatus(fmt::format("{} is now {}", fullName(*action), keybind.toString()));
     }
 }
 
-void KeybindSettingsLayer::askAboutConflicts(int actionId, Keybind const& kb, std::vector<Conflict> conflicts) {
-    std::string msg = fmt::format("<cy>{}</c> is already used by:\n", kb.toString());
-    for (auto const& c : conflicts) {
-        msg += fmt::format("- {}\n", c.name);
-    }
-    msg += "\nMove it to this action? The other action(s) will lose this key.";
+void KeybindSettingsLayer::askAboutConflicts(int actionId, geode::Keybind const& keybind,
+                                             std::vector<Conflict> conflicts) {
+    std::string message = fmt::format("<cy>{}</c> is already used by:\n", keybind.toString());
+    for (auto const& conflict : conflicts) message += fmt::format("- {}\n", conflict.name);
+    message += "\nMove it to this action?";
 
-    createQuickPopup(
-        "Duplicate key", msg, "Cancel", "Move key",
-        [self = Ref(this), actionId, kb](FLAlertLayer*, bool moveIt) {
-            if (moveIt) {
-                self->assign(actionId, kb, true);
-            }
-            else {
-                self->setStatus("Cancelled. Nothing was changed.");
-            }
-        }
-    );
-}
-
-void KeybindSettingsLayer::onCancel() {
-    if (m_listeningAction != 0) {
-        this->stopListening();
-        this->setStatus("Cancelled. Nothing was changed.");
-    }
-    else {
-        this->onClose(nullptr);
-    }
-}
-
-void KeybindSettingsLayer::onClear() {
-    if (m_listeningAction == 0) {
-        this->setStatus("Pick an action first, then press Clear Binding.");
-        return;
-    }
-    int actionId = m_listeningAction;
-    KeybindManager::get().clearBinding(actionId);
-    this->stopListening();
-    if (auto const* a = findAction(actionId)) {
-        this->setStatus(fmt::format("{} has no key now", fullName(*a)));
-    }
+    createQuickPopup("Duplicate key", message, "Cancel", "Move key",
+        [self = Ref(this), actionId, keybind](FLAlertLayer*, bool moveIt) {
+            if (moveIt) self->assign(actionId, keybind, true);
+            else self->setStatus("Cancelled. Nothing was changed.");
+        });
 }
 
 void KeybindSettingsLayer::onReset() {
     this->stopListening();
-    createQuickPopup(
-        "Reset to Default",
-        "Reset all six keys to the defaults?\n"
-        "<cy>Player 1:</c> Up / Left / Right\n"
-        "<cy>Player 2:</c> W / A / D",
-        "Cancel", "Reset",
+    createQuickPopup("Reset to Default", "Reset all six KeyBinder controls?", "Cancel", "Reset",
         [self = Ref(this)](FLAlertLayer*, bool reset) {
             if (!reset) return;
             KeybindManager::get().resetToDefaults();
-            self->refreshButtons();
+            self->rebuildRows();
             self->setStatus("All keys were reset to the defaults.");
-        }
-    );
-}
-
-void KeybindSettingsLayer::onExport() {
-    this->stopListening();
-    auto res = KeybindManager::get().exportProfile();
-    if (res) {
-        Notification::create("Profile copied to the clipboard and saved", NotificationIcon::Success)->show();
-        this->setStatus("Exported: copied to the clipboard + saved as keybinder-profile.txt");
-    }
-    else {
-        Notification::create(res.unwrapErr(), NotificationIcon::Warning)->show();
-    }
-}
-
-void KeybindSettingsLayer::onImport() {
-    this->stopListening();
-    auto res = KeybindManager::get().importProfile();
-    if (res) {
-        this->refreshButtons();
-        Notification::create("Profile imported", NotificationIcon::Success)->show();
-        this->setStatus("Imported the profile.");
-    }
-    else {
-        Notification::create(res.unwrapErr(), NotificationIcon::Error)->show();
-    }
+        });
 }
 
 void KeybindSettingsLayer::keyBackClicked() {
-    // Android Back button (or Esc on a keyboard that reaches here):
-    // first press cancels listening, second press closes the screen.
     if (m_listeningAction != 0) {
         this->stopListening();
         this->setStatus("Cancelled. Nothing was changed.");
