@@ -6,7 +6,7 @@
 	},
 	"id": "yourname.keybinder",
 	"name": "KeyBinder",
-	"version": "v0.1.1",
+	"version": "v0.1.2",
 	"developer": "yourname",
 	"description": "Customize Keyboard Controls for Player 1 and Player 2 on Windows and Android.",
 	"settings": {
